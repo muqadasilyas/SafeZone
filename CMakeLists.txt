@@ -18,4 +18,5 @@ include_directories(${PROJECT_SOURCE_DIR}/include)
 # Build the SafeZone executable
 add_executable(safezone
     src/main.cpp
+    src/ProcessManager.cpp
 )

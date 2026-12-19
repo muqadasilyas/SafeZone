@@ -10,7 +10,7 @@
 #include <string>
 #include <sched.h>
 #include <sys/mount.h>
-
+#include "ProcessManager.h"
 // SafeZone cgroup location
 const std::string CGROUP_PATH =
     "/sys/fs/cgroup/user.slice/user-1000.slice/"
@@ -60,7 +60,7 @@ int main() {
 
     std::cout << "SafeZone: Starting sandbox..." << std::endl;
 
-    pid_t pid = fork();
+    pid_t pid = ProcessManager::createProcess();
 
     if (pid == -1) {
         perror("fork failed");
@@ -147,7 +147,7 @@ int main() {
 
         // Enter the new PID namespace.
         // The child created by this fork becomes PID 1.
-        pid_t namespace_pid = fork();
+        pid_t namespace_pid = ProcessManager::createProcess();
 
         if (namespace_pid == -1) {
             perror("Namespace fork failed");
@@ -170,21 +170,18 @@ int main() {
                       << getpid() << std::endl;
 
             // Execute workload
-            execl("./build/pid_test",
-                  "pid_test",
-                  (char*)nullptr);
-
-            perror("PID test exec failed");
-            _exit(127);
+            // Execute workload through ProcessManager
+ProcessManager::executeProgram("./build/pid_test");
         }
 
         // Intermediate child waits for namespace PID 1
         int namespace_status = 0;
 
-        if (waitpid(namespace_pid, &namespace_status, 0) == -1) {
-            perror("Namespace waitpid failed");
-            _exit(1);
-        }
+        if (ProcessManager::waitForProcess(
+        namespace_pid, &namespace_status) == -1) {
+    perror("Namespace wait failed");
+    _exit(1);
+}
 
         if (WIFEXITED(namespace_status)) {
             _exit(WEXITSTATUS(namespace_status));
@@ -219,7 +216,7 @@ int main() {
         close(pipe_fd[1]);
         close(mapping_fd[0]);
 
-        waitpid(pid, nullptr, 0);
+        ProcessManager::waitForProcess(pid, nullptr);
         return 1;
     }
 
@@ -232,8 +229,8 @@ int main() {
     if (write(pipe_fd[1], &permission, 1) != 1) {
         perror("Failed to send permission");
 
-        kill(pid, SIGKILL);
-        waitpid(pid, nullptr, 0);
+        ProcessManager::terminateProcess(pid);
+        ProcessManager::waitForProcess(pid, nullptr);
 
         return 1;
     }
@@ -250,8 +247,8 @@ int main() {
         std::cerr << "User namespace creation failed!"
                   << std::endl;
 
-        kill(pid, SIGKILL);
-        waitpid(pid, nullptr, 0);
+        ProcessManager::terminateProcess(pid);
+        ProcessManager::waitForProcess(pid, nullptr);
 
         return 1;
     }
@@ -271,9 +268,9 @@ int main() {
         std::cerr << "Failed to configure setgroups."
                   << std::endl;
 
-        kill(pid, SIGKILL);
+        ProcessManager::terminateProcess(pid);
         close(pipe_fd[1]);
-        waitpid(pid, nullptr, 0);
+        ProcessManager::waitForProcess(pid, nullptr);
 
         return 1;
     }
@@ -286,9 +283,9 @@ int main() {
 
         std::cerr << "UID mapping failed." << std::endl;
 
-        kill(pid, SIGKILL);
+        ProcessManager::terminateProcess(pid);
         close(pipe_fd[1]);
-        waitpid(pid, nullptr, 0);
+        ProcessManager::waitForProcess(pid, nullptr);
 
         return 1;
     }
@@ -301,9 +298,9 @@ int main() {
 
         std::cerr << "GID mapping failed." << std::endl;
 
-        kill(pid, SIGKILL);
+        ProcessManager::terminateProcess(pid);
         close(pipe_fd[1]);
-        waitpid(pid, nullptr, 0);
+        ProcessManager::waitForProcess(pid, nullptr);
 
         return 1;
     }
@@ -317,9 +314,9 @@ int main() {
     if (write(pipe_fd[1], &permission, 1) != 1) {
         perror("Failed to send mapping confirmation");
 
-        kill(pid, SIGKILL);
+        ProcessManager::terminateProcess(pid);
         close(pipe_fd[1]);
-        waitpid(pid, nullptr, 0);
+        ProcessManager::waitForProcess(pid, nullptr);
 
         return 1;
     }
@@ -340,7 +337,9 @@ int main() {
 
         sleep(1);
 
-        pid_t result = waitpid(pid, &status, WNOHANG);
+        pid_t result = ProcessManager::waitForProcess(
+    pid, &status, WNOHANG
+);
 
         if (result == -1) {
             perror("waitpid failed");
@@ -375,15 +374,15 @@ int main() {
         std::cout << "Timeout exceeded! Terminating child..."
                   << std::endl;
 
-        if (kill(pid, SIGKILL) == -1) {
-            perror("kill failed");
-            return 1;
-        }
+        if (!ProcessManager::terminateProcess(pid)) {
+        perror("Process termination failed");
+        return 1;
+}
 
-        if (waitpid(pid, &status, 0) == -1) {
-            perror("waitpid failed");
-            return 1;
-        }
+        if (ProcessManager::waitForProcess(pid, &status) == -1) {
+        perror("waitpid failed");
+        return 1;
+}
 
         std::cout << "Child terminated by SafeZone."
                   << std::endl;
