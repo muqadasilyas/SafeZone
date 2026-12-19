@@ -8,9 +8,8 @@
 #include <signal.h>
 #include <cstdio>
 #include <string>
-#include <sched.h>
-#include <sys/mount.h>
 #include "ProcessManager.h"
+#include "NamespaceManager.h"
 // SafeZone cgroup location
 const std::string CGROUP_PATH =
     "/sys/fs/cgroup/user.slice/user-1000.slice/"
@@ -90,10 +89,10 @@ int main() {
                   << std::endl;
 
         // Create user namespace
-        if (unshare(CLONE_NEWUSER) == -1) {
+        if (!NamespaceManager::createUserNamespace()) {
             perror("User namespace creation failed");
             _exit(1);
-        }
+}
 
         // Tell parent that user namespace is ready
         char ready = 'R';
@@ -118,27 +117,9 @@ int main() {
         std::cout << "User namespace created and mapped."
                   << std::endl;
 
-        // Create additional namespaces
-        if (unshare(CLONE_NEWUTS |
-                    CLONE_NEWNET |
-                    CLONE_NEWNS |
-                    CLONE_NEWPID) == -1) {
-
-            perror("Additional namespace creation failed");
-            _exit(1);
-        }
-
-        // Set isolated hostname
-        if (sethostname("SafeZone", 8) == -1) {
-            perror("Hostname setup failed");
-            _exit(1);
-        }
-
-        // Make mount propagation private
-        if (mount(nullptr, "/", nullptr,
-                  MS_REC | MS_PRIVATE, nullptr) == -1) {
-
-            perror("Private mount setup failed");
+                // Create additional namespaces
+        if (!NamespaceManager::createAdditionalNamespaces()) {
+            perror("Additional namespace setup failed");
             _exit(1);
         }
 
@@ -158,10 +139,10 @@ int main() {
         if (namespace_pid == 0) {
 
             // Mount a fresh /proc for the new PID namespace
-            if (mount("proc", "/proc", "proc", 0, nullptr) == -1) {
+            if (!NamespaceManager::mountProc()) {
                 perror("Mounting isolated /proc failed");
                 _exit(1);
-            }
+}
 
             std::cout << "Inside SafeZone PID namespace."
                       << std::endl;
@@ -179,8 +160,8 @@ ProcessManager::executeProgram("./build/pid_test");
 
         if (ProcessManager::waitForProcess(
         namespace_pid, &namespace_status) == -1) {
-    perror("Namespace wait failed");
-    _exit(1);
+            perror("Namespace wait failed");
+            _exit(1);
 }
 
         if (WIFEXITED(namespace_status)) {
@@ -260,43 +241,11 @@ ProcessManager::executeProgram("./build/pid_test");
     // UID/GID MAPPING
     // ==========================================
 
-    std::string proc_path = "/proc/" + child_pid;
+// Configure UID and GID mappings
+    if (!NamespaceManager::configureUidGidMappings(pid)) {
 
-    // Disable setgroups before writing gid_map
-    if (!write_file(proc_path + "/setgroups", "deny")) {
-
-        std::cerr << "Failed to configure setgroups."
-                  << std::endl;
-
-        ProcessManager::terminateProcess(pid);
-        close(pipe_fd[1]);
-        ProcessManager::waitForProcess(pid, nullptr);
-
-        return 1;
-    }
-
-    // Map namespace UID 0 to the current user's UID
-    std::string uid_mapping =
-        "0 " + std::to_string(getuid()) + " 1";
-
-    if (!write_file(proc_path + "/uid_map", uid_mapping)) {
-
-        std::cerr << "UID mapping failed." << std::endl;
-
-        ProcessManager::terminateProcess(pid);
-        close(pipe_fd[1]);
-        ProcessManager::waitForProcess(pid, nullptr);
-
-        return 1;
-    }
-
-    // Map namespace GID 0 to the current user's GID
-    std::string gid_mapping =
-        "0 " + std::to_string(getgid()) + " 1";
-
-    if (!write_file(proc_path + "/gid_map", gid_mapping)) {
-
-        std::cerr << "GID mapping failed." << std::endl;
+        std::cerr << "Failed to configure UID/GID mappings."
+                << std::endl;
 
         ProcessManager::terminateProcess(pid);
         close(pipe_fd[1]);
@@ -306,7 +255,7 @@ ProcessManager::executeProgram("./build/pid_test");
     }
 
     std::cout << "UID and GID mappings configured."
-              << std::endl;
+            << std::endl;
 
     // Tell child that mappings are complete
     permission = 'M';

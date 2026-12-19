@@ -19,4 +19,5 @@ include_directories(${PROJECT_SOURCE_DIR}/include)
 add_executable(safezone
     src/main.cpp
     src/ProcessManager.cpp
+    src/NamespaceManager.cpp
 )
