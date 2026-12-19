@@ -20,4 +20,5 @@ add_executable(safezone
     src/main.cpp
     src/ProcessManager.cpp
     src/NamespaceManager.cpp
+    src/CgroupManager.cpp
 )

@@ -10,36 +10,21 @@
 #include <string>
 #include "ProcessManager.h"
 #include "NamespaceManager.h"
-// SafeZone cgroup location
-const std::string CGROUP_PATH =
-    "/sys/fs/cgroup/user.slice/user-1000.slice/"
-    "user@1000.service/safezone";
+#include "CgroupManager.h"
 
-// Write a value into a Linux control file
-bool write_file(const std::string& path,
-                const std::string& value) {
 
-    int fd = open(path.c_str(), O_WRONLY);
 
-    if (fd == -1) {
-        perror(("open " + path).c_str());
-        return false;
-    }
-
-    ssize_t written = write(fd, value.c_str(), value.size());
-
-    close(fd);
-
-    if (written != static_cast<ssize_t>(value.size())) {
-        perror(("write " + path).c_str());
-        return false;
-    }
-
-    return true;
-}
 
 int main() {
+        // Configure SafeZone resource limits
+    if (!CgroupManager::configureLimits()) {
+        std::cerr << "Failed to configure cgroup limits."
+                  << std::endl;
+        return 1;
+    }
 
+    std::cout << "SafeZone resource limits configured."
+              << std::endl;
     int pipe_fd[2];       // Parent -> Child
     int mapping_fd[2];    // Child -> Parent
 
@@ -186,10 +171,7 @@ ProcessManager::executeProgram("./build/pid_test");
     std::cout << "Child PID: " << pid << std::endl;
 
     // Place child into SafeZone cgroup
-    std::string cgroup_file = CGROUP_PATH + "/cgroup.procs";
-    std::string child_pid = std::to_string(pid);
-
-    if (!write_file(cgroup_file, child_pid)) {
+    if (!CgroupManager::addProcess(pid)) {
 
         char deny = 'N';
         write(pipe_fd[1], &deny, 1);
@@ -203,6 +185,8 @@ ProcessManager::executeProgram("./build/pid_test");
 
     std::cout << "Child successfully assigned to cgroup."
               << std::endl;
+
+
 
     // Allow child to create user namespace
     char permission = 'G';
@@ -342,20 +326,13 @@ ProcessManager::executeProgram("./build/pid_test");
     // ==========================================
 
     std::cout << "\nSafeZone cgroup statistics:"
-              << std::endl;
+            << std::endl;
 
-    std::cout << "Memory usage: ";
+    std::cout << "Memory usage: "
+            << CgroupManager::getMemoryUsage();
 
-    std::system(("cat " + CGROUP_PATH +
-                 "/memory.current").c_str());
-
-    std::cout << "Process count: ";
-
-    std::system(("cat " + CGROUP_PATH +
-                 "/pids.current").c_str());
-
-    std::cout << "\nSafeZone execution completed!"
-              << std::endl;
+    std::cout << "Process count: "
+            << CgroupManager::getProcessCount();
 
     return 0;
 }

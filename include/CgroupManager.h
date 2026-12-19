@@ -1,0 +1,26 @@
+
+#ifndef CGROUP_MANAGER_H
+#define CGROUP_MANAGER_H
+
+#include <sys/types.h>
+#include <string>
+
+class CgroupManager {
+
+public:
+
+    // Place a process inside the SafeZone cgroup
+    static bool addProcess(pid_t pid);
+
+    // Configure CPU, memory and process limits
+    static bool configureLimits();
+
+    // Read current memory usage
+    static std::string getMemoryUsage();
+
+    // Read current process count
+    static std::string getProcessCount();
+
+};
+
+#endif
