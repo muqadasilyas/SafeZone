@@ -22,3 +22,6 @@ add_executable(safezone
     src/NamespaceManager.cpp
     src/CgroupManager.cpp
 )
+add_executable(pid_test tests/pid_test.cpp)
+add_executable(memory_test tests/memory_test.cpp)
+add_executable(loop_test tests/loop_test.cpp)

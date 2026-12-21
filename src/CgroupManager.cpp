@@ -1,10 +1,11 @@
 
 #include "CgroupManager.h"
-
+#include <sys/stat.h>
+#include <cerrno>
 #include <fcntl.h>
 #include <unistd.h>
 #include <cstdio>
-
+#include <fstream>
 // SafeZone cgroup location
 static const std::string CGROUP_PATH =
     "/sys/fs/cgroup/user.slice/user-1000.slice/"
@@ -44,7 +45,11 @@ bool CgroupManager::addProcess(pid_t pid) {
 
 // Configure CPU, memory and process limits
 bool CgroupManager::configureLimits() {
-
+    rmdir(CGROUP_PATH.c_str());
+     if (mkdir(CGROUP_PATH.c_str(), 0755) == -1 && errno != EEXIST) {
+    perror("Creating cgroup failed");
+    return false;
+}
     // CPU limit: 50%
     if (!writeFile(CGROUP_PATH + "/cpu.max",
                    "50000 100000")) {
@@ -116,6 +121,22 @@ std::string CgroupManager::getProcessCount() {
     }
 
     fclose(file);
-
     return buffer;
+}
+bool CgroupManager::killAll() {
+    return writeFile(CGROUP_PATH + "/cgroup.kill", "1");
+}
+
+long CgroupManager::readValue(const std::string& file, const std::string& key) {
+    std::ifstream in(CGROUP_PATH + "/" + file);
+    std::string name;
+    long value = -1;
+    if (key.empty()) {
+        in >> value;
+        return value;
+    }
+    while (in >> name >> value) {
+        if (name == key) return value;
+    }
+    return -1;
 }

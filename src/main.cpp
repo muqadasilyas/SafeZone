@@ -15,7 +15,11 @@
 
 
 
-int main() {
+int main(int argc, char* argv[]) {
+    if (argc < 2) {
+    std::cerr << "Usage: safezone <program>" << std::endl;
+    return 1;
+}
         // Configure SafeZone resource limits
     if (!CgroupManager::configureLimits()) {
         std::cerr << "Failed to configure cgroup limits."
@@ -137,7 +141,7 @@ int main() {
 
             // Execute workload
             // Execute workload through ProcessManager
-ProcessManager::executeProgram("./build/pid_test");
+ProcessManager::executeProgram(argv[1]);
         }
 
         // Intermediate child waits for namespace PID 1
@@ -307,7 +311,7 @@ ProcessManager::executeProgram("./build/pid_test");
         std::cout << "Timeout exceeded! Terminating child..."
                   << std::endl;
 
-        if (!ProcessManager::terminateProcess(pid)) {
+        if (!CgroupManager::killAll()) {
         perror("Process termination failed");
         return 1;
 }
@@ -321,18 +325,24 @@ ProcessManager::executeProgram("./build/pid_test");
                   << std::endl;
     }
 
-    // ==========================================
-    // CGROUP STATISTICS
-    // ==========================================
+     long oomKills = CgroupManager::readValue("memory.events", "oom_kill");
+     long pidHits = CgroupManager::readValue("pids.events", "max");
+    long peak = CgroupManager::readValue("memory.peak");
 
-    std::cout << "\nSafeZone cgroup statistics:"
-            << std::endl;
+    std::cout << "\nVerdict: ";
+    if (!finished)
+        std::cout << "Blocked: time limit";
+    else if (oomKills > 0)
+        std::cout << "Blocked: memory limit";
+    else if (pidHits > 0)
+        std::cout << "Blocked: process limit";
+    else if (WIFEXITED(status) && WEXITSTATUS(status) == 0)
+        std::cout << "Completed";
+    else
+        std::cout << "Program failed";
+    std::cout << std::endl;
 
-    std::cout << "Memory usage: "
-            << CgroupManager::getMemoryUsage();
-
-    std::cout << "Process count: "
-            << CgroupManager::getProcessCount();
-
+    if (peak >= 0)
+        std::cout << "Peak memory: " << peak / (1024 * 1024) << " MB" << std::endl;
     return 0;
 }
