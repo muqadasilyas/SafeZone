@@ -359,6 +359,7 @@ int main(int argc, char* argv[]) {
     else if (oomKills > 0) verdict = "Blocked: memory limit";
     else if (pidHits > 0) verdict = "Blocked: process limit";
     else if (WIFEXITED(status) && WEXITSTATUS(status) == 0) verdict = "Completed";
+    else if ((WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL) || (WIFEXITED(status) && WEXITSTATUS(status) == 137)) verdict = "Killed";
 
     long peakMB = peak >= 0 ? peak / (1024 * 1024) : -1;
     std::cout << "\nVerdict: " << verdict << std::endl;
