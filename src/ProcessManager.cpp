@@ -1,4 +1,3 @@
-
 #include "ProcessManager.h"
 #include <seccomp.h>
 #include <cerrno>
@@ -22,7 +21,11 @@ void ProcessManager::executeProgram(const char* path) {
         SCMP_SYS(mount), SCMP_SYS(umount2), SCMP_SYS(unshare),
         SCMP_SYS(setns), SCMP_SYS(ptrace), SCMP_SYS(reboot),
         SCMP_SYS(kexec_load), SCMP_SYS(init_module),
-        SCMP_SYS(finit_module), SCMP_SYS(delete_module)
+        SCMP_SYS(finit_module), SCMP_SYS(delete_module),
+        // Newer mount APIs, which would otherwise bypass the mount block
+        SCMP_SYS(mount_setattr), SCMP_SYS(move_mount), SCMP_SYS(open_tree),
+        SCMP_SYS(fsopen), SCMP_SYS(fsconfig), SCMP_SYS(fsmount),
+        SCMP_SYS(fspick), SCMP_SYS(pivot_root), SCMP_SYS(kexec_file_load)
     };
     for (int call : blocked)
         if (seccomp_rule_add(ctx, SCMP_ACT_ERRNO(EPERM), call, 0) != 0) _exit(126);
