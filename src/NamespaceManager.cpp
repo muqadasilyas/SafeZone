@@ -1,6 +1,8 @@
 
 #include "NamespaceManager.h"
-
+#include <sys/syscall.h>
+#include <sys/prctl.h>
+#include <cstdint>
 #include <sched.h>
 #include <sys/mount.h>
 #include <fcntl.h>
@@ -92,6 +94,18 @@ bool NamespaceManager::createAdditionalNamespaces() {
 
 // Mount a fresh /proc filesystem
 bool NamespaceManager::mountProc() {
+    if (mount("proc", "/proc", "proc", 0, nullptr) != 0) return false;
 
-    return mount("proc", "/proc", "proc", 0, nullptr) == 0;
+    // Make every mounted filesystem read-only
+    struct { uint64_t set, clear, propagation, userns_fd; } attr = {1, 0, 0, 0};
+    if (syscall(SYS_mount_setattr, -100, "/", 0x8000, &attr, sizeof(attr)) != 0)
+        return false;
+
+    // Give the program a temporary, private /tmp
+    if (mount("tmpfs", "/tmp", "tmpfs", 0, "size=64m") != 0) return false;
+
+    // Drop privileges so the program can't undo this
+    for (int cap = 0; cap < 64; cap++)
+        prctl(PR_CAPBSET_DROP, cap, 0, 0, 0);
+    return prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) == 0;
 }
