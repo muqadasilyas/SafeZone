@@ -22,13 +22,13 @@
 
 The project demonstrates how Linux system-level mechanisms can be used to isolate processes, manage system resources, enforce execution limits, and monitor program behavior.
 
-It combines a C++ sandbox engine with Linux isolation technologies and aims to provide a graphical interface using Qt 6.
+It combines a C++ sandbox engine with Linux isolation technologies and a Qt 6 desktop interface.
 
 ## Project Objectives
 
 - Create and execute programs as isolated child processes.
 - Explore Linux namespaces for process isolation.
-- Apply CPU and memory restrictions through cgroups v2.
+- Apply CPU, memory and process limits through cgroups v2.
 - Enforce execution timeouts to prevent processes from running indefinitely.
 - Monitor process execution and resource consumption.
 - Develop a graphical user interface using Qt 6.
@@ -38,23 +38,25 @@ It combines a C++ sandbox engine with Linux isolation technologies and aims to p
 
 | Feature | Description |
 |---|---|
-| Process Management | Execute programs in separate child processes. |
-| Namespace Isolation | Explore Linux namespaces to isolate processes. |
-| Resource Control | Configure CPU and memory limits using cgroups v2. |
-| Execution Timeout | Restrict how long a program can execute. |
-| Process Monitoring | Observe process execution and resource usage. |
-| Graphical Interface | Provide a user-friendly interface using Qt 6. |
-
-*Features are part of the project scope and development roadmap; implementation status is tracked below.*
+| Process Management | Executes programs in separate child processes. |
+| Namespace Isolation | User, PID, mount, network and UTS namespaces. |
+| Filesystem Protection | Read-only filesystem with a private `/tmp`. |
+| System Call Filtering | Seccomp blocklist for dangerous system calls. |
+| Resource Control | CPU, memory and process limits using cgroups v2. |
+| Execution Timeout | Stops programs that run too long. |
+| Live Monitoring | Real-time CPU, memory and process graphs. |
+| Execution History | Verdict, exit code and peak memory for each run. |
+| Graphical Interface | Overview, Run, Monitoring, Logs and Settings pages in Qt 6. |
 
 ## Technology Stack
 
 | Technology | Purpose |
 |---|---|
-| C++ | Core sandbox engine and process management |
+| C++17 | Core sandbox engine and process management |
 | Linux / Ubuntu | Primary execution environment |
 | Linux Namespaces | Process isolation |
-| cgroups v2 | CPU and memory resource management |
+| cgroups v2 | CPU, memory and process resource management |
+| libseccomp | System call filtering |
 | CMake | Build configuration and project compilation |
 | Qt 6 | Graphical user interface |
 | Git & GitHub | Version control and collaboration |
@@ -96,18 +98,17 @@ Namespaces       cgroups v2
 ```text
 SafeZone/
 │
+├── gui/           # Qt 6 interface
 ├── include/       # Header files
-├── src/           # Core source code
-├── tests/         # Test cases
-├── docs/          # Project documentation
+├── src/           # Sandbox engine
+├── tests/         # Test programs
 │
+├── CMakeLists.txt
 ├── .gitignore
 └── README.md
 ```
 
 ## Development Environment
-
-SafeZone is being developed in the following environment:
 
 - **Operating System:** Ubuntu on WSL2
 - **Programming Language:** C++
@@ -117,21 +118,18 @@ SafeZone is being developed in the following environment:
 
 ### Prerequisites
 
-- Ubuntu / Linux environment
-- C++ compiler with C++17 support
-- CMake
-- Qt 6 development libraries
-- Git
-- Linux kernel support for the required isolation features
+```bash
+sudo apt install build-essential cmake git libseccomp-dev qt6-base-dev
+```
 
-> **Note:** cgroups v2 and namespace functionality depend on Linux kernel support and system configuration. WSL2 may have environment-specific limitations.
+> **Note:** SafeZone needs cgroups v2 and a systemd user session. On WSL2, systemd must be enabled.
 
 ## Getting Started
 
 ### 1. Clone the Repository
 
 ```bash
-git clone https://github.com/rasibarshad-23/SafeZone.git
+git clone -b rasib https://github.com/muqadasilyas/SafeZone.git
 ```
 
 ### 2. Navigate to the Project
@@ -142,33 +140,47 @@ cd SafeZone
 
 ### 3. Build the Project
 
-Once the CMake configuration and build targets are available:
-
 ```bash
-mkdir build
-cd build
-cmake ..
-cmake --build .
+cmake -S . -B build
+cmake --build build
 ```
 
 ### 4. Run the Application
 
-Run the generated executable according to the configured build target.
+```bash
+./build/safezone_gui
+```
 
-*Build and execution commands may be updated as development progresses.*
+The engine can also be used from the terminal:
+
+```bash
+./build/safezone <program> [memory_MB] [max_processes] [time_limit_s]
+```
+
+Defaults are 256 MB, 10 processes and 25 seconds. CPU is limited to 50% of one core.
+
+## Test Programs
+
+| Program | Expected Result |
+|---|---|
+| `write_test` | Write blocked, Completed |
+| `syscall_test` | `unshare` blocked, Completed |
+| `loop_test` | Blocked: time limit |
+| `memory_test` | Blocked: memory limit |
+| `pid_test` | Blocked: process limit |
 
 ## Development Roadmap
 
 | Task | Status |
 |---|---|
-| Project setup and build configuration | Pending |
-| Process creation and execution | Pending |
-| Linux namespace isolation | Pending |
-| CPU and memory resource limits | Pending |
-| Execution timeout and termination | Pending |
-| Process monitoring and logging | Pending |
-| Qt 6 graphical interface | Pending |
-| Integration and testing | Pending |
+| Project setup and build configuration | Done |
+| Process creation and execution | Done |
+| Linux namespace isolation | Done |
+| CPU, memory and process limits | Done |
+| Execution timeout and termination | Done |
+| Process monitoring and logging | Done |
+| Qt 6 graphical interface | Done |
+| Integration and testing | Done |
 
 ## Security Considerations
 
@@ -176,8 +188,9 @@ SafeZone is an educational systems programming project, not a production-ready s
 
 - Linux namespaces provide isolation mechanisms but do not guarantee complete security.
 - cgroups v2 manage resource consumption but do not independently prevent all malicious behavior.
+- Sandboxed programs can still read files on the host system.
+- All runs share one cgroup, so run only one instance at a time.
 - Additional security controls are necessary for safely executing untrusted programs.
-- Privileged configuration and incorrect isolation settings may introduce security risks.
 
 **Never use SafeZone to execute untrusted or malicious programs on a system containing sensitive data.**
 
