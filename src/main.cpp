@@ -17,11 +17,14 @@
 
 int main(int argc, char* argv[]) {
     if (argc < 2) {
-    std::cerr << "Usage: safezone <program>" << std::endl;
-    return 1;
+        std::cerr << "Usage: safezone <program>" << std::endl;
+        return 1;
 }
+        long memoryMB = argc > 2 ? std::atol(argv[2]) : 256;
+        int maxProcesses = argc > 3 ? std::atoi(argv[3]) : 10;
+        int timeLimit = argc > 4 ? std::atoi(argv[4]) : 25;
         // Configure SafeZone resource limits
-    if (!CgroupManager::configureLimits()) {
+    if (!CgroupManager::configureLimits(memoryMB, maxProcesses)) {
         std::cerr << "Failed to configure cgroup limits."
                   << std::endl;
         return 1;
@@ -270,7 +273,7 @@ ProcessManager::executeProgram(argv[1]);
     bool finished = false;
     int status = 0;
 
-    for (int i = 0; i < 25; i++) {
+    for (int i = 0; i< timeLimit; i++) {
 
         sleep(1);
 
