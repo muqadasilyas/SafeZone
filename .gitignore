@@ -9,13 +9,14 @@ cmake-build-*/
 *.so
 *.out
 *.exe
-
+# Runtime history
+safezone_history.csv
 # Debug and temporary files
 *.log
 *.tmp
 core
 core.*
-
+src/main_backup.cpp
 # IDE settings
 .vscode/
 .idea/
