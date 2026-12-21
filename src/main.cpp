@@ -11,7 +11,8 @@
 #include "ProcessManager.h"
 #include "NamespaceManager.h"
 #include "CgroupManager.h"
-
+#include <fstream>
+#include <ctime>
 
 
 
@@ -332,20 +333,20 @@ ProcessManager::executeProgram(argv[1]);
      long pidHits = CgroupManager::readValue("pids.events", "max");
     long peak = CgroupManager::readValue("memory.peak");
 
-    std::cout << "\nVerdict: ";
-    if (!finished)
-        std::cout << "Blocked: time limit";
-    else if (oomKills > 0)
-        std::cout << "Blocked: memory limit";
-    else if (pidHits > 0)
-        std::cout << "Blocked: process limit";
-    else if (WIFEXITED(status) && WEXITSTATUS(status) == 0)
-        std::cout << "Completed";
-    else
-        std::cout << "Program failed";
-    std::cout << std::endl;
+        std::string verdict = "Program failed";
+    if (!finished) verdict = "Blocked: time limit";
+    else if (oomKills > 0) verdict = "Blocked: memory limit";
+    else if (pidHits > 0) verdict = "Blocked: process limit";
+    else if (WIFEXITED(status) && WEXITSTATUS(status) == 0) verdict = "Completed";
 
-    if (peak >= 0)
-        std::cout << "Peak memory: " << peak / (1024 * 1024) << " MB" << std::endl;
+    long peakMB = peak >= 0 ? peak / (1024 * 1024) : -1;
+    std::cout << "\nVerdict: " << verdict << std::endl;
+    if (peakMB >= 0)
+        std::cout << "Peak memory: " << peakMB << " MB" << std::endl;
+
+    std::ofstream history("safezone_history.csv", std::ios::app);
+    history << std::time(nullptr) << ",\"" << argv[1] << "\",\""
+            << verdict << "\"," << peakMB << std::endl;
+    if (!history) std::cerr << "Could not save run history" << std::endl;
     return 0;
 }
