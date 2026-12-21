@@ -8,13 +8,13 @@
 class CgroupManager {
 
 public:
-
+    static long readValue(const std::string& file, const std::string& key = "");
+    static bool killAll();
     // Place a process inside the SafeZone cgroup
     static bool addProcess(pid_t pid);
 
     // Configure CPU, memory and process limits
-    static bool configureLimits();
-
+   static bool configureLimits(long memoryMB = 256, int maxProcesses = 10);
     // Read current memory usage
     static std::string getMemoryUsage();
 

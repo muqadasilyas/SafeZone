@@ -1,4 +1,3 @@
-
 #include <iostream>
 #include <cstdlib>
 #include <unistd.h>
@@ -8,16 +7,49 @@
 #include <signal.h>
 #include <cstdio>
 #include <string>
+#include <cerrno>
 #include "ProcessManager.h"
 #include "NamespaceManager.h"
 #include "CgroupManager.h"
+#include <fstream>
+#include <ctime>
 
+// Parse a whole number within [min, max]; rejects text such as "abc" or "10x"
+static bool parseNumber(const char* text, long min, long max, long& out) {
+    char* end = nullptr;
+    errno = 0;
+    long value = std::strtol(text, &end, 10);
+    if (errno != 0 || end == text || *end != '\0' || value < min || value > max)
+        return false;
+    out = value;
+    return true;
+}
 
+int main(int argc, char* argv[]) {
+    if (argc < 2 || argc > 5) {
+        std::cerr << "Usage: safezone <program> [memory_MB] [max_processes] [time_limit_s]"
+                  << std::endl;
+        return 1;
+    }
 
+    long memoryMB = 256, maxProcesses = 10, timeLimit = 25;
 
-int main() {
-        // Configure SafeZone resource limits
-    if (!CgroupManager::configureLimits()) {
+    // At least 2 processes are needed: the sandbox helper and the program
+    if ((argc > 2 && !parseNumber(argv[2], 1, 1048576, memoryMB)) ||
+        (argc > 3 && !parseNumber(argv[3], 2, 10000, maxProcesses)) ||
+        (argc > 4 && !parseNumber(argv[4], 1, 86400, timeLimit))) {
+        std::cerr << "Invalid limit: memory 1-1048576 MB, processes 2-10000, "
+                     "time 1-86400 s" << std::endl;
+        return 1;
+    }
+
+    if (access(argv[1], X_OK) != 0) {
+        perror(argv[1]);
+        return 1;
+    }
+
+    // Configure SafeZone resource limits
+    if (!CgroupManager::configureLimits(memoryMB, maxProcesses)) {
         std::cerr << "Failed to configure cgroup limits."
                   << std::endl;
         return 1;
@@ -77,7 +109,7 @@ int main() {
         if (!NamespaceManager::createUserNamespace()) {
             perror("User namespace creation failed");
             _exit(1);
-}
+        }
 
         // Tell parent that user namespace is ready
         char ready = 'R';
@@ -102,7 +134,7 @@ int main() {
         std::cout << "User namespace created and mapped."
                   << std::endl;
 
-                // Create additional namespaces
+        // Create additional namespaces
         if (!NamespaceManager::createAdditionalNamespaces()) {
             perror("Additional namespace setup failed");
             _exit(1);
@@ -127,7 +159,7 @@ int main() {
             if (!NamespaceManager::mountProc()) {
                 perror("Mounting isolated /proc failed");
                 _exit(1);
-}
+            }
 
             std::cout << "Inside SafeZone PID namespace."
                       << std::endl;
@@ -135,19 +167,18 @@ int main() {
             std::cout << "Namespace PID: "
                       << getpid() << std::endl;
 
-            // Execute workload
             // Execute workload through ProcessManager
-ProcessManager::executeProgram("./build/pid_test");
+            ProcessManager::executeProgram(argv[1]);
         }
 
         // Intermediate child waits for namespace PID 1
         int namespace_status = 0;
 
         if (ProcessManager::waitForProcess(
-        namespace_pid, &namespace_status) == -1) {
+                namespace_pid, &namespace_status) == -1) {
             perror("Namespace wait failed");
             _exit(1);
-}
+        }
 
         if (WIFEXITED(namespace_status)) {
             _exit(WEXITSTATUS(namespace_status));
@@ -186,8 +217,6 @@ ProcessManager::executeProgram("./build/pid_test");
     std::cout << "Child successfully assigned to cgroup."
               << std::endl;
 
-
-
     // Allow child to create user namespace
     char permission = 'G';
 
@@ -225,11 +254,11 @@ ProcessManager::executeProgram("./build/pid_test");
     // UID/GID MAPPING
     // ==========================================
 
-// Configure UID and GID mappings
+    // Configure UID and GID mappings
     if (!NamespaceManager::configureUidGidMappings(pid)) {
 
         std::cerr << "Failed to configure UID/GID mappings."
-                << std::endl;
+                  << std::endl;
 
         ProcessManager::terminateProcess(pid);
         close(pipe_fd[1]);
@@ -239,7 +268,7 @@ ProcessManager::executeProgram("./build/pid_test");
     }
 
     std::cout << "UID and GID mappings configured."
-            << std::endl;
+              << std::endl;
 
     // Tell child that mappings are complete
     permission = 'M';
@@ -266,13 +295,13 @@ ProcessManager::executeProgram("./build/pid_test");
     bool finished = false;
     int status = 0;
 
-    for (int i = 0; i < 25; i++) {
+    // Check every 100 ms so short programs report without a 1 s delay
+    for (long i = 0; i < timeLimit * 10; i++) {
 
-        sleep(1);
+        usleep(100000);
 
         pid_t result = ProcessManager::waitForProcess(
-    pid, &status, WNOHANG
-);
+            pid, &status, WNOHANG);
 
         if (result == -1) {
             perror("waitpid failed");
@@ -307,32 +336,44 @@ ProcessManager::executeProgram("./build/pid_test");
         std::cout << "Timeout exceeded! Terminating child..."
                   << std::endl;
 
-        if (!ProcessManager::terminateProcess(pid)) {
-        perror("Process termination failed");
-        return 1;
-}
+        if (!CgroupManager::killAll()) {
+            perror("Process termination failed");
+            return 1;
+        }
 
         if (ProcessManager::waitForProcess(pid, &status) == -1) {
-        perror("waitpid failed");
-        return 1;
-}
+            perror("waitpid failed");
+            return 1;
+        }
 
         std::cout << "Child terminated by SafeZone."
                   << std::endl;
     }
 
-    // ==========================================
-    // CGROUP STATISTICS
-    // ==========================================
+    long oomKills = CgroupManager::readValue("memory.events", "oom_kill");
+    long pidHits = CgroupManager::readValue("pids.events", "max");
+    long peak = CgroupManager::readValue("memory.peak");
 
-    std::cout << "\nSafeZone cgroup statistics:"
+    std::string verdict = "Program failed";
+    if (!finished) verdict = "Blocked: time limit";
+    else if (oomKills > 0) verdict = "Blocked: memory limit";
+    else if (pidHits > 0) verdict = "Blocked: process limit";
+    else if (WIFEXITED(status) && WEXITSTATUS(status) == 0) verdict = "Completed";
+
+    long peakMB = peak >= 0 ? peak / (1024 * 1024) : -1;
+    std::cout << "\nVerdict: " << verdict << std::endl;
+    if (peakMB >= 0)
+        std::cout << "Peak memory: " << peakMB << " MB" << std::endl;
+
+    std::ofstream history("safezone_history.csv", std::ios::app);
+    // Double any quotes in the path so the CSV row stays valid
+    std::string program = argv[1];
+    for (size_t pos = 0; (pos = program.find('"', pos)) != std::string::npos; pos += 2)
+        program.insert(pos, 1, '"');
+    history << std::time(nullptr) << ",\"" << program << "\",\""
+            << verdict << "\"," << peakMB << ","
+            << (WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status))
             << std::endl;
-
-    std::cout << "Memory usage: "
-            << CgroupManager::getMemoryUsage();
-
-    std::cout << "Process count: "
-            << CgroupManager::getProcessCount();
-
+    if (!history) std::cerr << "Could not save run history" << std::endl;
     return 0;
 }

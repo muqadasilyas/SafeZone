@@ -1,15 +1,17 @@
 
 #include "CgroupManager.h"
-
+#include <sys/stat.h>
+#include <cerrno>
 #include <fcntl.h>
 #include <unistd.h>
 #include <cstdio>
-
+#include <fstream>
 // SafeZone cgroup location
-static const std::string CGROUP_PATH =
-    "/sys/fs/cgroup/user.slice/user-1000.slice/"
-    "user@1000.service/safezone";
+static const std::string UID = std::to_string(getuid());
 
+static const std::string CGROUP_PATH =
+    "/sys/fs/cgroup/user.slice/user-" + UID + ".slice/"
+    "user@" + UID + ".service/safezone";
 // Internal helper: write to a cgroup control file
 static bool writeFile(const std::string& path,
                       const std::string& value) {
@@ -43,8 +45,12 @@ bool CgroupManager::addProcess(pid_t pid) {
 }
 
 // Configure CPU, memory and process limits
-bool CgroupManager::configureLimits() {
-
+bool CgroupManager::configureLimits(long memoryMB, int maxProcesses) {
+    rmdir(CGROUP_PATH.c_str());
+     if (mkdir(CGROUP_PATH.c_str(), 0755) == -1 && errno != EEXIST) {
+    perror("Creating cgroup failed");
+    return false;
+}
     // CPU limit: 50%
     if (!writeFile(CGROUP_PATH + "/cpu.max",
                    "50000 100000")) {
@@ -53,13 +59,13 @@ bool CgroupManager::configureLimits() {
 
     // Memory limit: 256 MiB
     if (!writeFile(CGROUP_PATH + "/memory.max",
-                   "268435456")) {
+                   std::to_string(memoryMB * 1024 * 1024))) {
         return false;
     }
 
     // Maximum number of processes: 10
     if (!writeFile(CGROUP_PATH + "/pids.max",
-                   "10")) {
+                   std::to_string(maxProcesses))) {
         return false;
     }
 
@@ -116,6 +122,22 @@ std::string CgroupManager::getProcessCount() {
     }
 
     fclose(file);
-
     return buffer;
+}
+bool CgroupManager::killAll() {
+    return writeFile(CGROUP_PATH + "/cgroup.kill", "1");
+}
+
+long CgroupManager::readValue(const std::string& file, const std::string& key) {
+    std::ifstream in(CGROUP_PATH + "/" + file);
+    std::string name;
+    long value = -1;
+    if (key.empty()) {
+        in >> value;
+        return value;
+    }
+    while (in >> name >> value) {
+        if (name == key) return value;
+    }
+    return -1;
 }
