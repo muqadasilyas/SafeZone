@@ -188,7 +188,7 @@ SafeZone is an educational systems programming project, not a production-ready s
 
 - Linux namespaces provide isolation mechanisms but do not guarantee complete security.
 - cgroups v2 manage resource consumption but do not independently prevent all malicious behavior.
-- Sandboxed programs can still read files on the host system.
+- Home folders and Windows drives are hidden, but system files can still be read.
 - All runs share one cgroup, so run only one instance at a time.
 - Additional security controls are necessary for safely executing untrusted programs.
 

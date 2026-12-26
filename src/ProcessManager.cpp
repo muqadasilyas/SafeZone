@@ -14,7 +14,7 @@ pid_t ProcessManager::createProcess() {
 }
 
 // Execute a program inside the child process
-void ProcessManager::executeProgram(const char* path) {
+void ProcessManager::executeProgram(const char* path, int fd) {
     scmp_filter_ctx ctx = seccomp_init(SCMP_ACT_ALLOW);
     if (!ctx) _exit(126);
 
@@ -39,7 +39,8 @@ void ProcessManager::executeProgram(const char* path) {
 
     if (seccomp_load(ctx) != 0) _exit(126);
     seccomp_release(ctx);
-    execl(path, path, static_cast<char*>(nullptr));
+    char* const args[] = {const_cast<char*>(path), nullptr};
+    fexecve(fd, args, environ);
 
     // This line executes only if execl fails
     perror("Process execution failed");

@@ -159,6 +159,12 @@ int main(int argc, char* argv[]) {
         if (namespace_pid == 0) {
 
             // Mount a fresh /proc for the new PID namespace
+            // Open the program first, because its folder is about to be hidden
+            int programFd = open(argv[1], O_PATH);
+            if (programFd == -1) {
+                perror(argv[1]);
+                _exit(1);
+            }
             if (!NamespaceManager::mountProc()) {
                 perror("Mounting isolated /proc failed");
                 _exit(1);
@@ -171,7 +177,7 @@ int main(int argc, char* argv[]) {
                       << getpid() << std::endl;
 
             // Execute workload through ProcessManager
-            ProcessManager::executeProgram(argv[1]);
+            ProcessManager::executeProgram(argv[1], programFd);
         }
 
         // Intermediate child waits for namespace PID 1

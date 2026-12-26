@@ -9,6 +9,7 @@
 #include <unistd.h>
 #include <cstdio>
 #include <cstdlib>
+#include <cerrno>
 
 // Internal helper: write to a Linux control file
 static bool writeFile(const std::string& path,
@@ -95,6 +96,12 @@ bool NamespaceManager::createAdditionalNamespaces() {
 // Mount a fresh /proc filesystem
 bool NamespaceManager::mountProc() {
     if (mount("proc", "/proc", "proc", 0, nullptr) != 0) return false;
+
+    // Hide personal files (/mnt holds the Windows drives on WSL)
+    for (const char *dir : {"/home", "/root", "/mnt", "/media"})
+        if (mount("tmpfs", dir, "tmpfs", 0, "size=1m") != 0 && errno != ENOENT)
+            return false;
+    if (chdir("/") != 0) return false;   // leave the old folder behind
 
     // Make every mounted filesystem read-only
     struct { uint64_t set, clear, propagation, userns_fd; } attr = {1, 0, 0, 0};

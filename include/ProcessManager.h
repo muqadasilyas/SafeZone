@@ -12,7 +12,7 @@ public:
     static pid_t createProcess();
 
     // Execute a program inside the child process
-    static void executeProgram(const char* path);
+    static void executeProgram(const char* path, int fd);
 
     // Wait for a process to finish
     static int waitForProcess(pid_t pid, int* status, int options = 0);
