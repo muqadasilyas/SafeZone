@@ -428,7 +428,7 @@ void MainWindow::buildOverview()
         "Manage isolated workloads with configurable resource limits.",
         "heroDescription"));
 
-    QPushButton *quickRun = new QPushButton("＋  New execution");
+    QPushButton *quickRun = new QPushButton("+  New execution");
     quickRun->setObjectName("heroButton");
     quickRun->setCursor(Qt::PointingHandCursor);
     connect(quickRun, &QPushButton::clicked, this, [this]() {
