@@ -129,7 +129,7 @@ sudo apt install build-essential cmake git libseccomp-dev qt6-base-dev
 ### 1. Clone the Repository
 
 ```bash
-git clone -b rasib https://github.com/muqadasilyas/SafeZone.git
+git clone https://github.com/muqadasilyas/SafeZone.git
 ```
 
 ### 2. Navigate to the Project
