@@ -25,6 +25,9 @@ static bool parseNumber(const char* text, long min, long max, long& out) {
     return true;
 }
 
+static volatile sig_atomic_t interrupted = 0;
+static void onSignal(int) { interrupted = 1; }
+
 int main(int argc, char* argv[]) {
     if (argc < 2 || argc > 5) {
         std::cerr << "Usage: safezone <program> [memory_MB] [max_processes] [time_limit_s]"
@@ -195,6 +198,9 @@ int main(int argc, char* argv[]) {
     // PARENT PROCESS
     // ==========================================
 
+    signal(SIGINT, onSignal);
+    signal(SIGTERM, onSignal);
+
     close(pipe_fd[0]);
     close(mapping_fd[1]);
 
@@ -296,7 +302,7 @@ int main(int argc, char* argv[]) {
     int status = 0;
 
     // Check every 100 ms so short programs report without a 1 s delay
-    for (long i = 0; i < timeLimit * 10; i++) {
+    for (long i = 0; i < timeLimit * 10 && !interrupted; i++) {
 
         usleep(100000);
 
@@ -312,6 +318,13 @@ int main(int argc, char* argv[]) {
             finished = true;
             break;
         }
+    }
+
+    if (interrupted) {
+        CgroupManager::killAll();
+        if (!finished) ProcessManager::waitForProcess(pid, &status);
+        std::cout << "Stopped by user." << std::endl;
+        return 130;
     }
 
     if (finished) {
