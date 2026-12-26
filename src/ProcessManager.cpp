@@ -1,5 +1,6 @@
 #include "ProcessManager.h"
 #include <seccomp.h>
+#include <sched.h>
 #include <cerrno>
 #include <unistd.h>
 #include <sys/wait.h>
@@ -29,6 +30,12 @@ void ProcessManager::executeProgram(const char* path) {
     };
     for (int call : blocked)
         if (seccomp_rule_add(ctx, SCMP_ACT_ERRNO(EPERM), call, 0) != 0) _exit(126);
+
+    // Block new user namespaces through clone; clone3 falls back to clone
+    if (seccomp_rule_add(ctx, SCMP_ACT_ERRNO(EPERM), SCMP_SYS(clone), 1,
+            SCMP_A0(SCMP_CMP_MASKED_EQ, CLONE_NEWUSER, CLONE_NEWUSER)) != 0 ||
+        seccomp_rule_add(ctx, SCMP_ACT_ERRNO(ENOSYS), SCMP_SYS(clone3), 0) != 0)
+        _exit(126);
 
     if (seccomp_load(ctx) != 0) _exit(126);
     seccomp_release(ctx);

@@ -154,7 +154,7 @@ cmake --build build
 The engine can also be used from the terminal:
 
 ```bash
-./build/safezone <program> [memory_MB] [max_processes] [time_limit_s]
+systemd-run --user --scope ./build/safezone <program> [memory_MB] [max_processes] [time_limit_s]
 ```
 
 Defaults are 256 MB, 10 processes and 25 seconds. CPU is limited to 50% of one core.
