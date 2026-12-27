@@ -35,6 +35,6 @@ target_link_libraries(safezone_gui PRIVATE Qt6::Widgets)
 
 # Test workloads
 foreach(name pid_test memory_test loop_test write_test syscall_test
-             cpu_test timeout_test namespace_test)
+             cpu_test timeout_test namespace_test network_test hide_test)
     add_executable(${name} tests/${name}.cpp)
 endforeach()
