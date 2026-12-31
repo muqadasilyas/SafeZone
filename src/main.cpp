@@ -29,30 +29,31 @@ static volatile sig_atomic_t interrupted = 0;
 static void onSignal(int) { interrupted = 1; }
 
 int main(int argc, char* argv[]) {
-    if (argc < 2 || argc > 5) {
+    if (argc < 2 || argc > 6) {
         std::cerr << "Usage: safezone <program> [memory_MB] [max_processes] [time_limit_s]"
                   << std::endl;
         return 1;
     }
 
     long memoryMB = 256, maxProcesses = 10, timeLimit = 25;
+    long cpuPercent = 50;
 
     // At least 2 processes are needed: the sandbox helper and the program
     if ((argc > 2 && !parseNumber(argv[2], 1, 1048576, memoryMB)) ||
         (argc > 3 && !parseNumber(argv[3], 2, 10000, maxProcesses)) ||
-        (argc > 4 && !parseNumber(argv[4], 1, 86400, timeLimit))) {
+        (argc > 4 && !parseNumber(argv[4], 1, 86400, timeLimit)) ||
+        (argc > 5 && !parseNumber(argv[5], 1, 100, cpuPercent))) {
         std::cerr << "Invalid limit: memory 1-1048576 MB, processes 2-10000, "
-                     "time 1-86400 s" << std::endl;
+                     "time 1-86400 s, CPU 1-100%" << std::endl;
         return 1;
     }
-
     if (access(argv[1], X_OK) != 0) {
         perror(argv[1]);
         return 1;
     }
 
     // Configure SafeZone resource limits
-    if (!CgroupManager::configureLimits(memoryMB, maxProcesses)) {
+    if (!CgroupManager::configureLimits(memoryMB, maxProcesses, cpuPercent)) {
         std::cerr << "Failed to configure cgroup limits."
                   << std::endl;
         return 1;

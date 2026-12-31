@@ -44,9 +44,11 @@ private:
     QSpinBox *memorySpin = nullptr;
     QSpinBox *processSpin = nullptr;
     QSpinBox *timeoutSpin = nullptr;
+    QSpinBox *cpuSpin = nullptr;
     QVector<QLabel *> memoryTexts;
     QVector<QLabel *> processTexts;
     QVector<QLabel *> timeoutTexts;
+    QVector<QLabel *> cpuTexts;
 
     ResourceChart *cpuChart = nullptr;
     ResourceChart *memoryChart = nullptr;
@@ -61,6 +63,7 @@ private:
 
     int runMemoryMB = 256;
     int runProcesses = 10;
+    int runCpu = 50;
     QString outputBuffer;
     QString verdict;
     QString exitText;

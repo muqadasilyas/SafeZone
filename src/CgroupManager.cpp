@@ -45,7 +45,7 @@ bool CgroupManager::addProcess(pid_t pid) {
 }
 
 // Configure CPU, memory and process limits
-bool CgroupManager::configureLimits(long memoryMB, int maxProcesses) {
+bool CgroupManager::configureLimits(long memoryMB, int maxProcesses, int cpuPercent) {
     rmdir(CGROUP_PATH.c_str());
      if (mkdir(CGROUP_PATH.c_str(), 0755) == -1 && errno != EEXIST) {
     perror("Creating cgroup failed");
@@ -53,7 +53,7 @@ bool CgroupManager::configureLimits(long memoryMB, int maxProcesses) {
 }
     // CPU limit: 50%
     if (!writeFile(CGROUP_PATH + "/cpu.max",
-                   "50000 100000")) {
+                   std::to_string(cpuPercent * 1000) + " 100000")) {
         return false;
     }
 

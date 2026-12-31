@@ -444,8 +444,10 @@ void MainWindow::buildOverview()
     cards->setHorizontalSpacing(13);
 
     QLabel *memoryCard = nullptr, *processCard = nullptr, *timeoutCard = nullptr;
-    cards->addWidget(makeMetricCard("CPU ALLOCATION", "50%", "Fixed quota",
-                                    "#43D9A0", "◉"), 0, 0);
+    QLabel *cpuCard = nullptr;
+    cards->addWidget(makeMetricCard("CPU ALLOCATION", "", "Share of one core",
+                                    "#00FF9D", "◉", &cpuCard), 0, 0);
+    cpuTexts.append(cpuCard);
     cards->addWidget(makeMetricCard("MEMORY LIMIT", "", "Maximum allocation",
                                     "#65B8E8", "▤", &memoryCard), 0, 1);
     cards->addWidget(makeMetricCard("PROCESS LIMIT", "", "Maximum processes",
@@ -496,7 +498,7 @@ void MainWindow::buildRunPage()
     QVBoxLayout *limits = new QVBoxLayout(limitBox);
     limits->setContentsMargins(12, 11, 12, 11);
     limits->addWidget(makeLabel("ACTIVE LIMITS", "fieldLabel"));
-    addRow(limits, "CPU quota", "50%");
+        cpuTexts.append(addRow(limits, "CPU quota", ""));
     memoryTexts.append(addRow(limits, "Memory", ""));
     processTexts.append(addRow(limits, "Processes", ""));
     timeoutTexts.append(addRow(limits, "Timeout", ""));
@@ -567,7 +569,7 @@ void MainWindow::buildMonitoring()
         return chart;
     };
 
-    cpuChart = addChart("CPU usage (limit 50% of one core)", "#43D9A0", &cpuValue);
+    cpuChart = addChart("CPU usage (relative to quota)", "#43D9A0", &cpuValue);
     memoryChart = addChart("Memory usage", "#65B8E8", &memoryValue);
     processChart = addChart("Processes (includes 1 sandbox helper)", "#B49AFF",
                             &processValue);
@@ -627,8 +629,7 @@ void MainWindow::buildSettings()
     memorySpin = addSpin("Memory limit", "memoryMB", 16, 8192, 256, " MB");
     processSpin = addSpin("Process limit", "processes", 2, 1000, 10, "");
     timeoutSpin = addSpin("Timeout", "timeout", 1, 3600, 25, " s");
-    addRow(layout, "CPU quota (fixed in engine)", "50%");
-
+    cpuSpin = addSpin("CPU quota", "cpu", 5, 100, 50, " %");
     page->addWidget(panel);
     page->addStretch();
 }
@@ -657,6 +658,8 @@ void MainWindow::updateLimitTexts()
         label->setText(QString::number(memorySpin->value()) + " MB");
     for (QLabel *label : processTexts)
         label->setText(QString::number(processSpin->value()));
+    for (QLabel *label : cpuTexts)
+    label->setText(QString::number(cpuSpin->value()) + "%");
     for (QLabel *label : timeoutTexts)
         label->setText(QString::number(timeoutSpin->value()) + " SEC");
 }
@@ -703,6 +706,7 @@ void MainWindow::startExecution()
 
     runMemoryMB = memorySpin->value();
     runProcesses = processSpin->value();
+    runCpu = cpuSpin->value();
 
     // --pipe is omitted: systemd-run does not support it with --scope
     const QStringList arguments = {
@@ -711,7 +715,7 @@ void MainWindow::startExecution()
         engine, path,
         QString::number(runMemoryMB),
         QString::number(runProcesses),
-        QString::number(timeoutSpin->value())};
+        QString::number(timeoutSpin->value()), QString::number(runCpu)};
 
     runButton->setEnabled(false);
     runButton->setText("●  Running...");
@@ -750,7 +754,7 @@ void MainWindow::sampleUsage()
         const qint64 ms = qMax<qint64>(1, sampleClock.elapsed());
         const double percent = (cpu - lastCpuUsec) / (ms * 1000.0) * 100.0;
         cpuValue->setText(QString::number(percent, 'f', 1) + "%");
-        cpuChart->addSample(percent / 50.0);
+        cpuChart->addSample(percent / runCpu);
     }
     lastCpuUsec = cpu;
     sampleClock.restart();

@@ -14,7 +14,7 @@ public:
     static bool addProcess(pid_t pid);
 
     // Configure CPU, memory and process limits
-   static bool configureLimits(long memoryMB = 256, int maxProcesses = 10);
+   static bool configureLimits(long memoryMB = 256, int maxProcesses = 10, int cpuPercent = 50);
     // Read current memory usage
     static std::string getMemoryUsage();
 
